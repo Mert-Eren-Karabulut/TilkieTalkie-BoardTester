@@ -15,7 +15,7 @@ console commands on a production unit: the panel does it, and the bench commands
 | a 3.5 mm plug (any headphone) | `jack` (may be skipped when the station has none) |
 | a 2.4 GHz test network: SSID without spaces, WPA2 or open, with internet that reaches the portal | `wifi` (the probe fetches `http://<portal>/storage/ping.json`) |
 | a phone with a BLE scanner (optional) | to see the advertisement during `ble` (may be skipped) |
-| label printer | step 6 |
+| the laser engraver for the unit labels (its software opens SVG) | step 6 |
 | SD cards prepared with `tools/sdcard-prepare.sh` (the current prompt pack) | `sd` checks the pack on the card |
 
 The unit: cell fitted and connected, **not full and not empty** (storage charge, 30-70 %), SD card
@@ -132,8 +132,11 @@ every test), and the panel sends the results with the operator and the station t
 
 ### Step 6: label
 
-Print the label: QR `TT1:<uuid>:TK-XXXX-XXXX`, below it the serial, the pairing code and the uuid.
-Stick it on the unit. A unit without a passed record does not get a label.
+The label is the round one in the bottom of the unit (51 mm), laser engraved: logo, model,
+serial, ratings, CE and the crossed-out bin, the QR code `TT1:<uuid>:TK-XXXX-XXXX` and the
+pairing code as text. The panel shows it and gives the file for the laser (SVG, outlines in mm)
+and a paper proof; the portal's docs/MANUFACTURING.md "Unit label" has the design and how its
+artwork is built. A unit without a passed record does not get a label.
 
 ### Step 7: clean, ship mode, unplug
 
@@ -151,7 +154,7 @@ Stick it on the unit. A unit without a passed record does not get a label.
 
 - A unit coming back to the station: Connect, `ft begin` shows its identity, bring-up state and
   the last test record. Run the tests that matter and commit again (the record is replaced).
-- Re-enrolling rotates the secret and the pairing code: reprint the label.
+- Re-enrolling rotates the secret and the pairing code: the unit needs a new label.
 - `ft reset --all` (service only) also erases the factory identity and records; the unit then
   needs a full enrollment again.
 - A reboot ends the session: after a restart the panel sends `ft begin` again.

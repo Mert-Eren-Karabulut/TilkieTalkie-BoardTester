@@ -98,9 +98,10 @@ Both repos implement this file; PROTOCOL-V2.md §9 points here.
 
 ## Label
 
-The QR payload is `TT1:<uuid>:TK-XXXX-XXXX`; the pairing code as printed (`TK-XXXX-XXXX`) is the
-BLE proof of possession the app sends, character for character; the human-readable lines are the serial, the pairing
-code `TK-XXXX-XXXX` and the uuid. Serials are assigned by the portal at enrollment:
+The QR payload is `TT1:<uuid>:TK-XXXX-XXXX`; the pairing code as written on the label
+(`TK-XXXX-XXXX`) is the BLE proof of possession the app sends, character for character; the
+human-readable lines are the serial and the pairing code `TK-XXXX-XXXX`. The label itself (round,
+51 mm, laser engraved) is described in the portal's docs/MANUFACTURING.md "Unit label". Serials are assigned by the portal at enrollment:
 `TT<yy>-<5 digits>` (e.g. `TT26-00042`), unique, sequential.
 
 ## Station flow (the panel)
@@ -112,7 +113,7 @@ code `TK-XXXX-XXXX` and the uuid. Serials are assigned by the portal at enrollme
 4. Tests in this order: battery, pd, sd, leds, buttons, pogo, nfc, speaker, jack, wifi, ble.
    Any failure can be retried; the operator may skip `jack`/`ble` when the station has no plug/phone.
 5. `ft commit` → `POST /api/factory/hubs/{uuid}/test` with the results, the operator and station.
-6. Print the label.
+6. Make the label (the file for the laser comes from the panel).
 7. A unit that was ever provisioned (`provisioned` true) must be cleaned before it ships:
    `ft clean` (restart, reconnect, `ft begin` again); the station offers the same clean at step 2
    when `ble_ready` is false, so the `ble` test can run. Then `ft ship`, unplug.
