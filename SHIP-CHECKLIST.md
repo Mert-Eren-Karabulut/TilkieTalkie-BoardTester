@@ -491,3 +491,10 @@ switching it off in the app the charge bar stayed dark, because "off" led into n
 Changed: the app's off makes the toy a normal toy again at once (night mode only follows a lamp
 that ended by itself), and in lamp and night mode no event effect touches the LEDs any more
 (they used to blank the lamp for their duration). 1.3.23 rebuilt before it was published.
+
+## 1.3.23 on stable (2026-12-03)
+Published by Claude at Mert's request: release id 33, stable, rollout 100 %, not mandatory, pack
+#3 Yelda V3 (faefcbd12031, unchanged), 3 hubs nudged. App sha 45a1e888…, USB sha 91e7230e…
+(the station's and the web flasher's image; flash manifest 1.3.23). The desk unit was flashed
+over USB with the published app image (it had the bench build of the same source, so the
+portal never offered it the release): 1.3.23, online, lamp state normal.
