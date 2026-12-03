@@ -602,6 +602,15 @@ void OtaManager::acceptOffer(const Job &job)
 // playing or paused, no figure, no story download - or a mandatory release waited 1 h).
 void OtaManager::serviceWaiting(unsigned long now, const Conditions &c)
 {
+    if (c.night)
+    {
+        // table: WAITING x night lamp / the dark after it: nothing starts, also not a mandatory
+        // release. Its hour of patience does not run meanwhile, so the morning's first story is
+        // not interrupted by an update that "waited long enough" overnight.
+        _waitingSince = now;
+        _announced = false;
+        return;
+    }
     const bool forced = _job.mandatory && now - _waitingSince > MANDATORY_WAIT_MAX_MS;
     if (!c.docked || c.figure)
     {

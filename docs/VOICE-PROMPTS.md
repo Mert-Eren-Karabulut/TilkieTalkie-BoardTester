@@ -34,6 +34,9 @@ Until the factory writes the cards, a missing pack could also be fetched from th
 - `sayBlocking` is used only where the device is about to go away (sleep, WiFi reset,
   battery cutoff).
 - Prompts do not change the LED scene (the "playing" scene is for stories).
+- Night lamp and the night mode after it (docs/NIGHT-LAMP.md): nothing is spoken and no tone
+  or beep is played, except the error sentence for a figure that was put on in the last two
+  minutes. Dropped prompts are not said later.
 
 ## The prompts
 

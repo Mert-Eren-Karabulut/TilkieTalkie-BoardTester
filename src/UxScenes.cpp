@@ -3,6 +3,7 @@
 #include <esp_log.h>
 #include "Bringup.h"
 #include "Faults.h"
+#include "NightLamp.h"
 #include "OtaManager.h"
 #include "Policy.h"
 #include "SystemState.h"
@@ -46,6 +47,10 @@ bool chargeBarAllowed()
     if (gSystemPhase != PHASE_RUNNING)
     {
         return true;
+    }
+    if (NightLamp::nightMode())
+    {
+        return false; // the lamp owns the LEDs, and after it the room stays dark
     }
     if (gOtaProgress >= 0 || Faults::hasActive(Severity::CRITICAL))
     {
@@ -136,6 +141,23 @@ void deriveLedScene()
     if (gLearnDischarge)
     {
         return; // bench learning discharge: the LEDs are the load, held at full white by learndis
+    }
+    // Night lamp: its light wins over everything else (stories play under it); after it the
+    // LEDs stay dark until the night is over, whatever the state (docs/NIGHT-LAMP.md).
+    if (NightLamp::lampOn())
+    {
+        ledController.showLamp(NightLamp::color(), NightLamp::brightness());
+        return;
+    }
+    if (ledController.isLampActive())
+    {
+        return; // fading out
+    }
+    if (NightLamp::nightMode())
+    {
+        ledController.setLowBattery(false);
+        ledController.setScene(LedController::SCENE_OFF);
+        return;
     }
     if (ledController.isChargeDisplayActive())
     {

@@ -30,6 +30,7 @@
 #include "Console.h"
 #include "TimeSync.h"
 #include "FactoryTest.h"
+#include "NightLamp.h"
 
 // The espidf CMake build compiles every file in src/ regardless of build_src_filter,
 // so the sleep-probe build (env:sleepprobe, -DSLEEP_PROBE_BUILD) excludes this whole
@@ -420,7 +421,13 @@ void setup()
     // of brown-out looping at WiFi bring-up. ---
     ESP_LOGI(TAG, "Initializing LED Controller...");
     ledController.begin();
-    ledController.setScene(LedController::SCENE_BOOT); // "waking up" from the first second
+    // A restart in the middle of a night (crash, watchdog, restart command) continues the lamp
+    // or the dark, silently: no boot light, no green blink, no hello (docs/NIGHT-LAMP.md).
+    NightLamp::begin();
+    if (!NightLamp::restoredAtBoot())
+    {
+        ledController.setScene(LedController::SCENE_BOOT); // "waking up" from the first second
+    }
     OtaManager::getInstance().begin();
     // Fault catalogue (docs/FAULTS.md): reset classification, stored events, prompts for faults.
     Faults::begin();
@@ -496,8 +503,17 @@ void setup()
     sleepController.onSleep([]()
                             {
                                 ESP_LOGI(TAG, "Device is about to enter deep sleep...");
-                                ledController.setScene(LedController::SCENE_SLEEPING); // fade out
-                                delay(900);
+                                if (NightLamp::silentSleep())
+                                {
+                                    ledController.setScene(LedController::SCENE_OFF); // after a night lamp: stay dark
+                                    delay(100);
+                                }
+                                else
+                                {
+                                    ledController.setScene(LedController::SCENE_SLEEPING); // fade out
+                                    delay(900);
+                                }
+                                NightLamp::prepareForSleep(); // the wake is a normal boot
                                 // PN532 software power-down + NFC bus parked high through the
                                 // sleep (the PN532 otherwise idles ~40 mA: 5-day depletion incident).
                                 SleepController::powerDownNfcForSleep();
@@ -566,6 +582,7 @@ static OtaManager::Conditions otaConditions()
     c.storyDownload = fileManager.hasActiveDownload();
     c.batteryKnown = battery.hasStateOfCharge();
     c.batteryPercent = battery.getBatteryPercentage();
+    c.night = NightLamp::nightMode(); // no update while the lamp is on or in the dark after it
     return c;
 }
 
@@ -603,6 +620,7 @@ static void runUnboundCleanup(bool rebound)
 void runCustomerReset(bool all, const char *why, bool speak)
 {
     ESP_LOGW(TAG, "=== %s reset (%s) ===", all ? "Service (--all)" : "Customer", why ? why : "?");
+    NightLamp::clear("reset"); // a reset toy starts as a normal toy: its restart is not a silent one
     ledController.flash(LedController::FX_RESET);
     audioController.stop();
     audioController.clearPlaylist();
@@ -760,6 +778,7 @@ void startFullSystem()
         if (FactoryTest::active()) return;
         // Reset sleep timer on any button activity
         sleepController.resetActivity();
+        NightLamp::noteUserActivity(); // someone uses the toy: the dark after a lamp is over
         
         ESP_LOGI(TAG, "Single click on button %d", button + 1);
         switch(button) {
@@ -786,6 +805,7 @@ void startFullSystem()
         if (FactoryTest::active()) return;
         // Reset sleep timer on button hold
         sleepController.resetActivity();
+        NightLamp::noteUserActivity();
         
         ESP_LOGI(TAG, "Hold started on button %d (duration: %lu ms)", button + 1, duration);
             if (button == ButtonController::BUTTON_1 || button == ButtonController::BUTTON_4) {
@@ -815,6 +835,7 @@ void startFullSystem()
     {
         if (FactoryTest::active()) return;
         ESP_LOGW(TAG, "COMBO HOLD (1+4) 5 s - release to forget WiFi, keep holding for a full reset");
+        NightLamp::clear("button hold"); // a deliberate hold: tones and sentences as always
         ledController.flash(LedController::FX_RESET);
         prompts.say(Prompt::TONE_CHARGE_ON);
     });
@@ -838,6 +859,7 @@ void startFullSystem()
     {
         if (FactoryTest::active()) return;
         ESP_LOGW(TAG, "COMBO HOLD (2+3) - restarting");
+        NightLamp::clear("button hold"); // a restart somebody asked for comes back as a normal boot
         ledController.flash(LedController::FX_FAIL);
         delay(1500);
         ESP.restart();
@@ -847,7 +869,7 @@ void startFullSystem()
 
     // Green "ready" only when the boot really succeeded: a missing card, a dead codec or a dead
     // NFC reader show red instead (the critical fault owns the LEDs).
-    if (!Faults::hasActive(Severity::CRITICAL))
+    if (!Faults::hasActive(Severity::CRITICAL) && !NightLamp::nightMode())
     {
         ledController.flash(LedController::FX_SUCCESS);
     }
@@ -896,8 +918,10 @@ void startFullSystem()
 
     wifiProv.setIdleCheck([]() {
         // A restart to recover the network is invisible only while nothing is going on.
+        // The night lamp would go dark for the seconds of the boot: not while it is on.
         return !audioController.isPlaying() && !audioController.isPaused() && !nfcController.isCardPresent() &&
-               !OtaManager::getInstance().inProgress() && !fileManager.hasActiveDownload() && !PromptPackManager::getInstance().isStaging();
+               !OtaManager::getInstance().inProgress() && !fileManager.hasActiveDownload() && !PromptPackManager::getInstance().isStaging() &&
+               !NightLamp::lampOn();
     });
     OtaManager::getInstance().setConditions(otaConditions);
     ESP_LOGI(TAG, "Full system started.");
@@ -1203,6 +1227,7 @@ void loop()
         const bool postponed = OtaManager::getInstance().lastFailure() == OtaManager::Failure::BATTERY;
         Faults::raise(f, err.substring(0, 39).c_str(), !postponed);
     }
+    NightLamp::update(); // lamp timer, battery reserve, end of the night
     if (!factory)
     {
         TT_TIMED("led", deriveLedScene()); // the LED task renders the scene (FactoryTest owns it in a session)

@@ -7,6 +7,7 @@
 // "console" tag (as before the split) or on Serial for raw dumps.
 
 #include "Console.h"
+#include "NightLamp.h"
 #include <esp_log.h>
 #include <esp_task_wdt.h>
 #include <esp_wifi.h>
@@ -1924,6 +1925,55 @@ static void dispatch(String command)
     {
         sleepController.cancelSleep();
         ESP_LOGI(TAG, "Scheduled sleep cancelled");
+    }
+    // lamp | lamp <RRGGBB> <percent> [minutes] | lamp off | lamp clear - the night lamp as the
+    // app's night-lamp command drives it (docs/NIGHT-LAMP.md)
+    else if (command == "lamp" || command.startsWith("lamp "))
+    {
+        String arg = command.substring(4);
+        arg.trim();
+        if (arg.isEmpty())
+        {
+            NightLamp::printStatus();
+        }
+        else if (arg == "off")
+        {
+            NightLamp::off("console");
+        }
+        else if (arg == "clear")
+        {
+            NightLamp::clear("console");
+        }
+#ifdef TT_BENCH
+        // lamp night <seconds> - bench: how long the dark after the lamp lasts (0 = the 12 h)
+        else if (arg.startsWith("night"))
+        {
+            NightLamp::setNightMaxSecondsForTest((uint32_t)arg.substring(5).toInt());
+        }
+#endif
+        else
+        {
+            char hex[8] = {0};
+            int percent = 0;
+            char duration[12] = {0};
+            const int n = sscanf(arg.c_str(), "%7s %d %11s", hex, &percent, duration);
+            uint32_t seconds = (uint32_t)atol(duration) * 60UL; // minutes, like the app
+#ifdef TT_BENCH
+            if (duration[0] && duration[strlen(duration) - 1] == 's')
+            {
+                seconds = (uint32_t)atol(duration); // bench: "90s"
+            }
+#endif
+            const char *whyNot = nullptr;
+            if (n < 2 || strlen(hex) != 6)
+            {
+                ESP_LOGI(TAG, "lamp <RRGGBB> <percent 1-100> [minutes] | lamp off | lamp clear | lamp");
+            }
+            else if (!NightLamp::start((uint32_t)strtoul(hex, nullptr, 16), percent, seconds, &whyNot))
+            {
+                ESP_LOGW(TAG, "lamp refused: %s", whyNot ? whyNot : "?");
+            }
+        }
     }
     else if (command == "sleepstatus")
     {

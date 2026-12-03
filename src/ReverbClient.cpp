@@ -14,6 +14,7 @@
 #include "OtaManager.h"
 #include "PromptPackManager.h"
 #include "Faults.h"
+#include "NightLamp.h"
 #include "RequestManager.h"
 #include "PsramJson.h"
 #include "TimeSync.h"
@@ -693,7 +694,11 @@ void ReverbClient::sendDeviceReport(bool force)
              audioStatus, currentTrack.c_str(),
              currentVolume, volumeCeiling, isPogoActive ? 1 : 0, nfcCardId.c_str(),
              ppm.stateName(), OtaManager::getInstance().stateName());
-    String signatureStr = String(signature) + "|" + faultsJson;
+    // Night lamp: on/off, night mode, colour and level are in the signature (a change is
+    // reported at once); the remaining time only travels with the reports that go out anyway.
+    char lampSignature[24];
+    const String lampJson = NightLamp::reportJson();
+    String signatureStr = String(signature) + "|" + faultsJson + "|" + NightLamp::reportSignature(lampSignature, sizeof(lampSignature));
 
     unsigned long now = millis();
     bool changed = (_lastReportSignature != signatureStr) ||
@@ -728,6 +733,7 @@ void ReverbClient::sendDeviceReport(bool force)
                            "\"ota\":{\"state\":\"%s\",\"progress\":%d},"
                            "\"prompts\":{\"pack\":\"%s\",\"state\":\"%s\"},"
                            "\"faults\":{%s},"
+                           "\"lamp\":%s,"
                            "\"battery\":{"
                            "\"status\":\"%s\","
                            "\"percent\":%.1f,"
@@ -768,6 +774,7 @@ void ReverbClient::sendDeviceReport(bool force)
                            promptPack.c_str(),
                            ppm.stateName(),
                            faultsJson.c_str(),
+                           lampJson.c_str(),
                            isCharging ? "charging" : "discharging",
                            batteryPercent,
                            batteryVoltage,
@@ -1200,6 +1207,47 @@ void ReverbClient::executeCommand(const String &type, const String &value, bool 
     else if (lowerType == "set-report-interval")
     {
         setReportInterval(hasValue ? (uint32_t)value.toInt() : 5);
+    }
+    else if (lowerType == "night-lamp")
+    {
+        // {"on":true,"color":"FFB46E","brightness":40,"minutes":30} switches the lamp on or
+        // changes it (minutes left out: the running timer is kept); {"on":false} switches it
+        // off. The toy only counts minutes: the app works out the time (docs/NIGHT-LAMP.md).
+        JsonDocument lamp(&psramJsonAllocator);
+        if (!hasValue || deserializeJson(lamp, value) != DeserializationError::Ok || !lamp.is<JsonObject>())
+        {
+            ESP_LOGW(TAG, "night-lamp needs an object value");
+        }
+        else if (!(lamp["on"] | true))
+        {
+            NightLamp::off("command");
+        }
+        else
+        {
+            const char *hex = lamp["color"] | "";
+            if (hex[0] == '#')
+            {
+                hex++;
+            }
+            char *end = nullptr;
+            const unsigned long rgb = strtoul(hex, &end, 16);
+            const bool colorGiven = strlen(hex) == 6 && end && *end == 0;
+            const int brightness = lamp["brightness"] | (NightLamp::lampOn() ? (int)NightLamp::brightness() : 0);
+            const long minutes = lamp["minutes"] | 0L;
+            if (!colorGiven && !NightLamp::lampOn())
+            {
+                ESP_LOGW(TAG, "night-lamp needs a colour (RRGGBB)");
+            }
+            else if (minutes < 0 || minutes > (long)NightLamp::MAX_MINUTES)
+            {
+                ESP_LOGW(TAG, "night-lamp minutes out of range: %ld", minutes);
+            }
+            else
+            {
+                NightLamp::start(colorGiven ? (uint32_t)rgb : NightLamp::color(), brightness, (uint32_t)minutes * 60UL);
+            }
+        }
+        _reportDue = true; // the app sees the result in the next status event
     }
     else if (lowerType == "unbound")
     {

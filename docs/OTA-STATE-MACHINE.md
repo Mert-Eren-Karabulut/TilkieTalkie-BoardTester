@@ -30,6 +30,8 @@ re-offers.
 - **forced gate** (mandatory release, first offered ≥ 1 h ago): `docked` only.
 - **low battery**: on battery (no VBUS) AND gauge telemetry valid AND SOC < 15 %. (On the dock
   the cell is charging; nothing aborts.)
+- **night**: the night lamp is on, or the toy is in the dark time after it
+  (docs/NIGHT-LAMP.md). Closes the gate and the forced gate.
 - **stale offer**: offer received more than 10 min ago.
 - **offer acceptance**: `explicit` (portal: pin or `ota-update` command; absent = false) OR
   (`version_code` > running AND release id not in `ota_rb`). Otherwise status `declined`.
@@ -73,6 +75,7 @@ failure?, version_code: running}`.
 | WAITING | gate open, offer fresh, not announced | WAITING | "Kendimi güncelliyorum…" (`update_start`) requested; it counts as playing, so the gate closes while it speaks |
 | WAITING | gate open, offer fresh, announced ≥ 1.5 s ago | PROMPTS if the release pairs a pack that is not on the card (and staging failed < 2 times), else DOWNLOADING | post prompts / downloading |
 | WAITING | mandatory, waiting ≥ 1 h, docked | (as gate open) | figure / playing / paused / story download ignored; the announcement is attempted but not waited for |
+| WAITING | night | WAITING | nothing, also for a mandatory release; "announced" is reset and the mandatory hour does not run, so it starts counting again when the night is over |
 | WAITING | battery low | WAITING | nothing (cannot start off the dock) |
 | WAITING | inactivity on battery | (deep sleep) | allowed; the offer is lost, the boot check re-offers |
 | WAITING | power loss / reset | IDLE (boot) | offer lost, boot check re-offers |

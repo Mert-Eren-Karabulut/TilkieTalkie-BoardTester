@@ -469,3 +469,19 @@ To do when the production pack with its own harness arrives: voltmeter at the ce
 `battery`; if they differ by more than 10 mV, `gaugecalvoltage <mV>` and review the constant.
 The gain was set at rest (no current, no lead drop), and the calibration unit with production
 leads landed on 12269, so the harness is not expected to matter.
+
+## Night lamp (2026-12-03, towards 1.3.23)
+docs/NIGHT-LAMP.md. The app's `night-lamp` command (colour, brightness 1-100, minutes up to
+480) turns the LEDs into a steady light; the toy only counts. While it is on: no sleep, no
+update, and the toy says nothing by itself except the error for a figure just put on. After
+it: dark and silent ("night mode", no charge bar) until someone uses the toy or 12 h, and on
+battery a sleep without tone or fade. On battery the lamp stops at 10 %. The state survives a
+restart (RTC memory) and that boot is silent. Decisions by Mert the same day: updates wait for
+the next day, figure errors are spoken, 10 % reserve, a timer always (8 h at most), no button
+for it on the toy.
+
+Bench (desk unit on the charger, bench build): on / change with the timer kept / expiry /
+night mode ending; `battery_low not said, night mode` in both states; `restart` with the lamp
+on continues it without the hello. Open, needs eyes and ears: colours and the dimmest levels,
+the fade, the silent sleep on battery, and whether the speaker clicks at a restart (the amp's
+CTRL line is pulled high by the board while the ESP resets).

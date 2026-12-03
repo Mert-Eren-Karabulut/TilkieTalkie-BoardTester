@@ -30,6 +30,7 @@ public:
         SCENE_MANUAL,         // direct control (bring-up / console): colour + steady or breathing
         SCENE_FACTORY,        // factory session idle (`ft begin`): all five dim white, steady
         SCENE_TEST,           // factory LED test: the LEDs of a mask in one colour (showTestPattern)
+        SCENE_LAMP,           // night lamp: a steady light, colour and level from the app (showLamp)
     };
 
     enum Effect : uint8_t {
@@ -72,6 +73,14 @@ public:
     // intensity (0-255, not scaled by the customer's brightness setting), the others dark.
     void showTestPattern(uint8_t mask, uint32_t hexColor, int intensity);
     bool isChargeDisplayActive() const { return scene == SCENE_CHARGING; }
+    // Night lamp (NightLamp.cpp): a steady light in one colour at 1-100 %, absolute (not scaled
+    // by the customer's brightness setting). Changes glide; lampOff() fades out to SCENE_OFF.
+    void showLamp(uint32_t hexColor, uint8_t percent);
+    void lampOff();
+    bool isLampActive() const { return scene == SCENE_LAMP; }
+    static uint8_t lampLevel(uint8_t percent); // the per-LED level (0-255) a lamp percent gives
+    // While set (1-255), event effects are no brighter than this (night mode); 0 = no limit.
+    void setEffectCap(int level) { effectCap = constrain(level, 0, 255); }
 
 private:
     static const int LED_PIN = 5;
@@ -89,6 +98,10 @@ private:
     volatile bool lowBattery;
     uint32_t manualColor;
     uint8_t testMask = 0;
+    float lampTarget[NUM_LEDS][3] = {}; // r, g, b per LED
+    float lampNow[NUM_LEDS][3] = {};
+    bool lampFading = false;
+    volatile int effectCap = 0;
     bool manualBreathing;
     int manualIntensity;
     unsigned long sceneSince;

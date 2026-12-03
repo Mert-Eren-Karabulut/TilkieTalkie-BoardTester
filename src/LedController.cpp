@@ -207,6 +207,51 @@ void LedController::showTestPattern(uint8_t mask, uint32_t hexColor, int intensi
     if (lock) xSemaphoreGive(lock);
 }
 
+// Lamp brightness. The app's 1-100 % follows a square curve (the eye is not linear), and the
+// dimmest settings light fewer LEDs instead of all five at a level where 8-bit colour falls
+// apart: the middle LED alone up to about 17 %, three up to about 22 %, all five above.
+namespace {
+struct LampShape { int leds; float level; };
+LampShape lampShape(uint8_t percent) {
+    const float p = constrain((int)percent, 1, 100) / 100.0f;
+    const float total = kNumLeds * 255.0f * p * p; // the light of all LEDs together
+    if (total >= kNumLeds * 12.0f) return {kNumLeds, total / kNumLeds};
+    if (total >= 3 * 12.0f) return {3, total / 3.0f};
+    return {1, max(3.0f, total)};
+}
+}
+
+uint8_t LedController::lampLevel(uint8_t percent) {
+    return (uint8_t)constrain((int)lroundf(lampShape(percent).level), 0, 255);
+}
+
+void LedController::showLamp(uint32_t hexColor, uint8_t percent) {
+    const LampShape shape = lampShape(percent);
+    const int first = (NUM_LEDS - shape.leds) / 2;
+    const float rgb[3] = {(float)((hexColor >> 16) & 0xFF), (float)((hexColor >> 8) & 0xFF), (float)(hexColor & 0xFF)};
+    if (lock) xSemaphoreTake(lock, portMAX_DELAY);
+    for (int i = 0; i < NUM_LEDS; ++i) {
+        const bool lit = i >= first && i < first + shape.leds;
+        for (int c = 0; c < 3; ++c) lampTarget[i][c] = lit ? rgb[c] * shape.level / 255.0f : 0.0f;
+    }
+    lampFading = false;
+    if (scene != SCENE_LAMP) {
+        memset(lampNow, 0, sizeof(lampNow)); // glide in from dark
+        scene = SCENE_LAMP;
+        sceneSince = millis();
+    }
+    if (lock) xSemaphoreGive(lock);
+}
+
+void LedController::lampOff() {
+    if (lock) xSemaphoreTake(lock, portMAX_DELAY);
+    if (scene == SCENE_LAMP) {
+        memset(lampTarget, 0, sizeof(lampTarget));
+        lampFading = true; // renderScene() switches to SCENE_OFF once it is dark
+    }
+    if (lock) xSemaphoreGive(lock);
+}
+
 void LedController::stopChargeDisplay() {
     if (scene == SCENE_CHARGING) {
         setScene(SCENE_OFF);
@@ -339,6 +384,28 @@ void LedController::renderScene(unsigned long now) {
                 if (testMask & (1u << i)) frame[i] = scaled(manualColor, manualIntensity);
             }
             break;
+
+        case SCENE_LAMP: {
+            // Every frame moves a fraction of the way to the target: a change of colour or
+            // level glides in about half a second, the switch-off fades over two to three.
+            const float k = lampFading ? 0.04f : 0.14f;
+            bool dark = true;
+            for (int i = 0; i < NUM_LEDS; ++i) {
+                uint8_t out[3];
+                for (int c = 0; c < 3; ++c) {
+                    lampNow[i][c] += (lampTarget[i][c] - lampNow[i][c]) * k;
+                    out[c] = (uint8_t)constrain((int)lroundf(lampNow[i][c]), 0, 255);
+                    if (lampNow[i][c] >= 0.5f) dark = false;
+                }
+                frame[i] = CRGB(out[0], out[1], out[2]);
+            }
+            if (lampFading && dark) {
+                lampFading = false;
+                scene = SCENE_OFF;
+                sceneSince = now;
+            }
+            break;
+        }
     }
 
     // Low battery overlay: LED 0 breathes red on the quiet scenes so a parent notices.
@@ -351,7 +418,10 @@ bool LedController::renderEffect(unsigned long now) {
     unsigned long t = now - effectStart;
     if (t >= effectDuration) return false;
     fillAll(CRGB::Black);
-    const int hi = pct(80);
+    // Night mode: an effect is never brighter than the lamp (or than a faint glow in the dark).
+    const int cap = effectCap;
+    auto lim = [cap](int level) { return cap > 0 && level > cap ? cap : level; };
+    const int hi = lim(pct(80));
 
     switch (effect) {
         case FX_ACK:
@@ -365,8 +435,8 @@ bool LedController::renderEffect(unsigned long now) {
             break;
         case FX_VOLUME: {
             int lit = (effectParam * NUM_LEDS + 99) / 100; // 1-5 LEDs
-            for (int i = 0; i < NUM_LEDS && i < lit; ++i) frame[i] = scaled(COLOR_WHITE, pct(50));
-            if (effectParam == 0) frame[0] = scaled(COLOR_RED, pct(40));
+            for (int i = 0; i < NUM_LEDS && i < lit; ++i) frame[i] = scaled(COLOR_WHITE, lim(pct(50)));
+            if (effectParam == 0) frame[0] = scaled(COLOR_RED, lim(pct(40)));
             break;
         }
         case FX_NEXT:
@@ -374,11 +444,11 @@ bool LedController::renderEffect(unsigned long now) {
             int step = (int)(t / (effectDuration / NUM_LEDS));
             if (step >= NUM_LEDS) step = NUM_LEDS - 1;
             int idx = effect == FX_NEXT ? step : NUM_LEDS - 1 - step;
-            frame[idx] = scaled(COLOR_WHITE, pct(60));
+            frame[idx] = scaled(COLOR_WHITE, lim(pct(60)));
             break;
         }
         case FX_BUTTON:
-            fillAll(scaled(COLOR_WHITE, pct(20)));
+            fillAll(scaled(COLOR_WHITE, lim(pct(20))));
             break;
         case FX_SUCCESS:
             if ((t / 150) % 2 == 0) fillAll(scaled(COLOR_GREEN, hi));
@@ -390,7 +460,7 @@ bool LedController::renderEffect(unsigned long now) {
             if ((t / 150) % 2 == 0) fillAll(scaled(COLOR_MAGENTA, hi));
             break;
         case FX_CUSTOM:
-            if ((t % 300) < 200) fillAll(scaled(effectColor, maxBrightness));
+            if ((t % 300) < 200) fillAll(scaled(effectColor, lim(maxBrightness)));
             break;
         default:
             return false;

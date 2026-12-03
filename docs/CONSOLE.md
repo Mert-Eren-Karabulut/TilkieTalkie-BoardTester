@@ -34,6 +34,7 @@ feeding the loop watchdog meanwhile; any other answer or silence cancels.
 | files | `sdtree`, `sdinfo`, `sdbench`, `sdwritebench [chunkKB] [count]`, `dlstats`, `dlqueue`, `dlclear`, `required`, `checkfiles`, `cleanup` |
 | audio | `play <path>`, `play`, `pause`, `resume`, `stop`, `next`, `prev`, `playlist`, `track`, `volup`, `voldown`, `volume`, `volume <n>`, `audio`, `amp on\|off\|auto` |
 | LED | `ledon <hex> <0-255>`, `ledoff`, `pulse <hex>`, `rapid <hex> <count>` |
+| night lamp | `lamp`, `lamp <RRGGBB> <percent> [minutes]`, `lamp off`, `lamp clear` (docs/NIGHT-LAMP.md; bench build: `90s` durations, `lamp night <seconds>`) |
 | NFC | `nfcstatus`, `nfcdata`, `nfcreed` / `nfcpogo`, `nfcdiag`, `nfcsleep` |
 
 `faults` prints the active faults and the recent fault events (docs/FAULTS.md). Bench build:

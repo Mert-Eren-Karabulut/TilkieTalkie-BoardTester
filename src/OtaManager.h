@@ -76,6 +76,7 @@ public:
         bool storyDownload = false;  // a FileManager transfer is in flight
         bool batteryKnown = false;
         float batteryPercent = 100.0f;
+        bool night = false;          // night lamp on, or the dark after it: no update starts
     };
 
     static OtaManager &getInstance();

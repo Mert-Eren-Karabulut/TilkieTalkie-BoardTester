@@ -1,6 +1,7 @@
 #include "VoicePrompts.h"
 #include "AudioController.h"
 #include "FileManager.h"
+#include "NightLamp.h"
 #include <esp_log.h>
 
 namespace
@@ -134,6 +135,12 @@ void VoicePrompts::say(Prompt p)
     {
         return;
     }
+    if (!NightLamp::allows(p))
+    {
+        // night lamp / night mode: the toy says nothing by itself (docs/NIGHT-LAMP.md)
+        ESP_LOGI(TAG, "%s not said, night mode", name(p));
+        return;
+    }
     const uint64_t bit = 1ULL << (int)p;
     // Claim the bit first: of two tasks saying the same prompt at once, exactly one queues it.
     if (queuedMask.fetch_or(bit) & bit)
@@ -173,7 +180,7 @@ bool VoicePrompts::playNow(Prompt p)
 
 void VoicePrompts::sayBlocking(Prompt p, uint32_t maxMs)
 {
-    if (!started || muted)
+    if (!started || muted || !NightLamp::allows(p))
     {
         return;
     }
@@ -219,6 +226,11 @@ void VoicePrompts::update()
     }
     queuedMask.fetch_and(~(1ULL << id));
     const Prompt p = (Prompt)id;
+    if (!NightLamp::allows(p))
+    {
+        ESP_LOGI(TAG, "%s dropped, night mode", name(p));
+        return; // queued before the lamp was switched on
+    }
     const bool storyPlaying = audio.isPlaying() && !audio.isPromptPlaying();
     if (storyPlaying && !policy(p).interrupt)
     {

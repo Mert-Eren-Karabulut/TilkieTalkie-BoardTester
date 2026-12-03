@@ -8,6 +8,7 @@
 #include "NfcController.h"
 #include "WiFiProvisioning.h"
 #include "SystemState.h"
+#include "NightLamp.h"
 #include <esp_log.h>
 #include <driver/gpio.h>
 
@@ -172,6 +173,14 @@ bool SleepController::canEnterSleep() {
         return false;
     }
     
+    // The night lamp is a light somebody asked for: it stays on for its time, on battery too
+    // (it switches itself off at its battery reserve). The countdown starts when it goes off.
+    if (NightLamp::lampOn()) {
+        blockedReason = "night lamp on";
+        lastCheckResult = false;
+        return false;
+    }
+
     // Pairing in progress (BLE provisioning advertising): a parent working through the app
     // must not find the toy asleep after 5 min. Bounded to 20 min after the full start so an
     // unpaired toy left on a shelf still sleeps.
@@ -224,7 +233,11 @@ void SleepController::enterDeepSleep() {
     rtcSleepState.magic = RTC_MAGIC;
     
     // Codec muted and powered down, amp off, I2S pins released before the rail goes.
-    VoicePrompts::getInstance().sayBlocking(Prompt::TONE_SLEEP, 1500);
+    // After a night lamp the toy goes to sleep without its tone (VoicePrompts drops it in night
+    // mode; silentSleep() covers a night that already ended because someone pressed a button).
+    if (!NightLamp::silentSleep()) {
+        VoicePrompts::getInstance().sayBlocking(Prompt::TONE_SLEEP, 1500);
+    }
     AudioController::getInstance().end();
     // Flush the download queue / required-files state and unmount the card before its rail
     // is cut (an unmounted FAT with a pending write is how cards get corrupted).

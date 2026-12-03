@@ -9,6 +9,7 @@
 
 #include "WiFiProvisioning.h"
 #include "FactoryTest.h"
+#include "NightLamp.h"
 #include <esp_log.h>
 #include <esp_wifi.h>
 #include <esp_event.h>
@@ -236,6 +237,7 @@ void activate()
 {
     gActive = true;
     esp_log_level_set("*", ESP_LOG_WARN);
+    NightLamp::clear("factory session"); // the station owns the LEDs
     prompts.setMuted(true);
     prompts.update(); // muted: drops what was queued before the session instead of saying it later
     OtaManager::getInstance().setFactoryHold(true);

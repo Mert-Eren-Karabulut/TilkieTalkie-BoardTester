@@ -2,6 +2,7 @@
 #include "ConfigManager.h"
 #include "NfcController.h"
 #include "VoicePrompts.h"
+#include "NightLamp.h"
 #include <esp_log.h>
 #include <SD_MMC.h>
 #include <esp_heap_caps.h>
@@ -1234,6 +1235,9 @@ void AudioController::update() {
 void AudioController::volumeBeep() {
     if (!initialized || currentState != STOPPED) {
         return; // never interrupt a track (or a paused one)
+    }
+    if (NightLamp::nightMode()) {
+        return; // no beep next to a sleeping child (the LEDs still show the level, dimmed)
     }
     // Played as a prompt: transientPlayback survives the start, so the end of the beep never
     // advances the playlist or re-arms a download wait.

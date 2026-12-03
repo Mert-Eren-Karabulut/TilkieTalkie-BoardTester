@@ -1,4 +1,5 @@
 #include "DeadCellRecovery.h"
+#include "NightLamp.h"
 #include <esp_log.h>
 #include <esp_sleep.h>
 #include <driver/gpio.h>
@@ -106,9 +107,12 @@ void serviceLowBatteryCutoff()
             {
                 ESP_LOGW(TAG, "LOW BATTERY %.3fV (<= %.2fV), on battery — protecting the cell.",
                          v, Policy::LOW_BATTERY_CUTOFF_V);
-                ledController.simpleLed(0xFF0000, 255); // brief red = empty (setMaxBrightness would persist 255 to NVS)
-                delay(800);
-                ledController.turnOff();
+                if (!NightLamp::nightMode())
+                {
+                    ledController.simpleLed(0xFF0000, 255); // brief red = empty (setMaxBrightness would persist 255 to NVS)
+                    delay(800);
+                }
+                ledController.turnOff(); // night mode: no flash, and VoicePrompts drops the sentence below
                 // INTERIM POLICY (until the ~33mA standby phantom drain is fixed):
                 // go STRAIGHT to ship mode at the cutoff instead of deep sleep.
                 // Deep-sleeping at 3.0V with the phantom drain kills the cell within

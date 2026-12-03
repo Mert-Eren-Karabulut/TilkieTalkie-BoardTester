@@ -17,11 +17,12 @@ commands (`-DTT_BENCH`). The firmware version is `CONFIG_APP_PROJECT_VER` in
   `BatteryManagement` / `ChargerSupervisor` / `DeadCellRecovery` / `GaugeGoldenImage`
   (power), `OtaManager`, `RequestManager` / `FileManager` / `ReverbClient` (portal, content,
   WebSocket), `AudioController` / `ReadAheadFileSource` / `VoicePrompts` / `PromptPackManager`,
-  `NfcController`, `LedController` / `UxScenes`, `SleepController`, `Faults`, `TimeSync`.
+  `NfcController`, `LedController` / `UxScenes`, `NightLamp`, `SleepController`, `Faults`,
+  `TimeSync`.
   `sleepprobe_main.cpp` and `bleprobe_main.cpp` are compiled only with their probe flags.
 - `docs/`: PROTOCOL-V2 (device ↔ portal contract), OTA-STATE-MACHINE, CONTENT-SYNC, FAULTS,
   CONSOLE, FT-PROTOCOL and MANUFACTURING (the station), GAUGE-CHEMISTRY (the learned gauge
-  image), VOICE-PROMPTS, HARDWARE (pins, power parts, protection model), BENCH, RELEASE,
+  image), VOICE-PROMPTS, NIGHT-LAMP, HARDWARE (pins, power parts, protection model), BENCH, RELEASE,
   `schematic/`. `docs/gauge/` holds TI-licensed gauge data and dumps and is not in git.
 - `SHIP-CHECKLIST.md`: the running log of releases and bench findings.
 - `tools/`: release and USB-image scripts, SD card preparation, prompt generator, fault catalogue

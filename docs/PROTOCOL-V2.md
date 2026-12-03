@@ -88,7 +88,8 @@ States: IDLE, CHECKING, WAITING, PROMPTS, DOWNLOADING, APPLYING, REBOOTING, FAIL
 - **Offer**: accepted when `version_code > running`, or explicit (pin or command) and not in
   the device's rolled-back list. The offer lives in RAM with its time.
 - **WAITING** ends when all hold: VBUS present, nothing playing or paused, no figure on the
-  pins, no story download running. A **mandatory** release drops the figure/playing
+  pins, no story download running, and the toy is not in night mode (night lamp on, or the
+  dark time after it: docs/NIGHT-LAMP.md; this also holds a mandatory release). A **mandatory** release drops the figure/playing
   conditions after 1 h of waiting but still needs the dock. While WAITING the toy may sleep on
   battery; the boot check re-offers.
 - Before leaving WAITING, if the offer is older than 10 min the device re-checks (fresh URL,
