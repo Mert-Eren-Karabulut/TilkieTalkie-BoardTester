@@ -1,4 +1,5 @@
 #include "NightLamp.h"
+#include "Bringup.h"
 #include "FactoryTest.h"
 #include "SystemState.h"
 #include <atomic>
@@ -88,21 +89,10 @@ void writeSnapshot()
     sSnapshot.check = snapshotCheck(sSnapshot);
 }
 
-// The light an event effect may use while the lamp or the night is on (0-255 per LED).
-void applyEffectCap()
+// Lamp and night: the LEDs show the lamp or nothing. No event effect on top (LedController).
+void applyEffectMute()
 {
-    if (!sNight.load())
-    {
-        ledController.setEffectCap(0);
-    }
-    else if (sLampOn.load())
-    {
-        ledController.setEffectCap(max(16, (int)LedController::lampLevel(sBrightness)));
-    }
-    else
-    {
-        ledController.setEffectCap(16);
-    }
+    ledController.setEffectsMuted(sNight.load());
 }
 
 bool onBattery()
@@ -150,7 +140,7 @@ void NightLamp::begin()
         {
             ledController.showLamp(sRgb, sBrightness);
         }
-        applyEffectCap();
+        applyEffectMute();
     }
     writeSnapshot();
 }
@@ -165,6 +155,10 @@ bool NightLamp::start(uint32_t rgb, int brightnessPercent, uint32_t seconds, con
     else if (gSystemPhase != PHASE_RUNNING)
     {
         refused = "system not started";
+    }
+    else if (gBringupPhase != BRINGUP_INACTIVE || gLearnDischarge)
+    {
+        refused = "the LEDs are in use (bring-up or learning discharge)";
     }
     else if (brightnessPercent < 1 || brightnessPercent > 100)
     {
@@ -204,7 +198,7 @@ bool NightLamp::start(uint32_t rgb, int brightnessPercent, uint32_t seconds, con
     sSilentSleep = true;
     sLowBatterySince = 0;
     ledController.showLamp(sRgb, sBrightness);
-    applyEffectCap();
+    applyEffectMute();
     writeSnapshot();
     ESP_LOGI(TAG, "lamp %s: #%06lX at %u %%, %lu s left", wasOn ? "changed" : "on", (unsigned long)sRgb,
              (unsigned)sBrightness, (unsigned long)lampRemainingS());
@@ -220,7 +214,7 @@ void NightLamp::off(const char *why)
     sNightStartedAt = millis();
     sNight = true; // dark and silent until someone uses the toy
     ledController.lampOff();
-    applyEffectCap();
+    applyEffectMute();
     writeSnapshot();
     ESP_LOGI(TAG, "lamp off (%s) - night mode: dark and silent until the toy is used, at most %lu h",
              why ? why : "?", (unsigned long)(sNightMaxS / 3600UL));
@@ -237,7 +231,7 @@ void NightLamp::clear(const char *why)
     {
         ESP_LOGI(TAG, "night mode over (%s)", why ? why : "?");
     }
-    applyEffectCap();
+    applyEffectMute();
     writeSnapshot();
 }
 

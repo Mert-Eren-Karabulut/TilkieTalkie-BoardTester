@@ -1926,8 +1926,9 @@ static void dispatch(String command)
         sleepController.cancelSleep();
         ESP_LOGI(TAG, "Scheduled sleep cancelled");
     }
-    // lamp | lamp <RRGGBB> <percent> [minutes] | lamp off | lamp clear - the night lamp as the
-    // app's night-lamp command drives it (docs/NIGHT-LAMP.md)
+    // lamp | lamp <RRGGBB> <percent> [minutes] | lamp off | lamp expire - the night lamp as the
+    // app's night-lamp command drives it (docs/NIGHT-LAMP.md). off = the app's off (a normal toy
+    // again); expire = as if its time were up (night mode follows).
     else if (command == "lamp" || command.startsWith("lamp "))
     {
         String arg = command.substring(4);
@@ -1936,13 +1937,13 @@ static void dispatch(String command)
         {
             NightLamp::printStatus();
         }
-        else if (arg == "off")
-        {
-            NightLamp::off("console");
-        }
-        else if (arg == "clear")
+        else if (arg == "off" || arg == "clear")
         {
             NightLamp::clear("console");
+        }
+        else if (arg == "expire")
+        {
+            NightLamp::off("console");
         }
 #ifdef TT_BENCH
         // lamp night <seconds> - bench: how long the dark after the lamp lasts (0 = the 12 h)
@@ -1967,7 +1968,7 @@ static void dispatch(String command)
             const char *whyNot = nullptr;
             if (n < 2 || strlen(hex) != 6)
             {
-                ESP_LOGI(TAG, "lamp <RRGGBB> <percent 1-100> [minutes] | lamp off | lamp clear | lamp");
+                ESP_LOGI(TAG, "lamp <RRGGBB> <percent 1-100> [minutes] | lamp off | lamp expire | lamp");
             }
             else if (!NightLamp::start((uint32_t)strtoul(hex, nullptr, 16), percent, seconds, &whyNot))
             {

@@ -44,13 +44,13 @@ void startSetupWelcome()
 // connecting, loading a figure, downloading, playing, updating, an error) owns the LEDs.
 bool chargeBarAllowed()
 {
-    if (gSystemPhase != PHASE_RUNNING)
-    {
-        return true;
-    }
     if (NightLamp::nightMode())
     {
         return false; // the lamp owns the LEDs, and after it the room stays dark
+    }
+    if (gSystemPhase != PHASE_RUNNING)
+    {
+        return true;
     }
     if (gOtaProgress >= 0 || Faults::hasActive(Severity::CRITICAL))
     {
@@ -116,7 +116,7 @@ void updateChargingUx()
     {
         wasShowingCharge = false;
         ledController.stopChargeDisplay();
-        if (gSystemPhase == PHASE_MONITOR)
+        if (gSystemPhase == PHASE_MONITOR && !NightLamp::nightMode())
         {
             ledController.pulseLed(SYSTEM_MONITOR_LED); // restore monitor breathing
         }

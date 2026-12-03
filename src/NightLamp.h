@@ -11,9 +11,12 @@
 //   lamp   - the lamp owns the LEDs. Stories play; the toy itself says nothing (no prompts,
 //            tones or beeps), except the error sentence right after a figure was put on.
 //            No sleep, no firmware update.
-//   night  - the lamp went off (timer, low battery, the app): dark and silent, no charge bar,
-//            no update. Ends when someone uses the toy (a button, a figure), after
-//            NIGHT_MAX_S, or with the deep sleep, which makes no sound and shows no fade.
+//   night  - the lamp went off by itself (its timer, low battery): dark and silent, no charge
+//            bar, no update. Ends when someone uses the toy (a button, a figure), when the app
+//            switches the lamp off, after NIGHT_MAX_S, or with the deep sleep, which makes no
+//            sound and shows no fade.
+// Switching the lamp off in the app goes straight back to "off": the parent is there and is
+// done with it (the charge bar and the voice are back at once). Only the next sleep stays silent.
 //
 // The state survives a restart (crash, watchdog, a restart command, an update that was already
 // running): it is kept in RTC memory and the boot that follows is silent and dark.
@@ -31,8 +34,8 @@ void update();  // loop(): timer, battery reserve, end of the night, RTC copy
 // The app's command. seconds = 0 keeps the running timer (only while the lamp is on).
 // False when refused; *whyNot then says why (log and console).
 bool start(uint32_t rgb, int brightnessPercent, uint32_t seconds, const char **whyNot = nullptr);
-void off(const char *why);    // lamp off, the night goes on (dark and silent)
-void clear(const char *why);  // a normal toy again
+void off(const char *why);    // the lamp ended by itself: the night goes on (dark and silent)
+void clear(const char *why);  // a normal toy again (the app's "off", a button, a figure, resets)
 void noteUserActivity();      // a button was pressed: ends the night once the lamp is off
 void prepareForSleep();       // the sleep callback: nothing survives a deep sleep
 

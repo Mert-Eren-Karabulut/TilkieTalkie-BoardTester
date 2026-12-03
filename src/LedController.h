@@ -78,9 +78,10 @@ public:
     void showLamp(uint32_t hexColor, uint8_t percent);
     void lampOff();
     bool isLampActive() const { return scene == SCENE_LAMP; }
-    static uint8_t lampLevel(uint8_t percent); // the per-LED level (0-255) a lamp percent gives
-    // While set (1-255), event effects are no brighter than this (night mode); 0 = no limit.
-    void setEffectCap(int level) { effectCap = constrain(level, 0, 255); }
+    // Night mode: event effects (button blip, volume bar, figure blink, chat blink) are not
+    // shown at all, so nothing but the lamp itself ever changes the LEDs (and the dark stays
+    // dark). Muting also ends an effect that is playing.
+    void setEffectsMuted(bool muted);
 
 private:
     static const int LED_PIN = 5;
@@ -101,7 +102,7 @@ private:
     float lampTarget[NUM_LEDS][3] = {}; // r, g, b per LED
     float lampNow[NUM_LEDS][3] = {};
     bool lampFading = false;
-    volatile int effectCap = 0;
+    volatile bool effectsMuted = false;
     bool manualBreathing;
     int manualIntensity;
     unsigned long sceneSince;

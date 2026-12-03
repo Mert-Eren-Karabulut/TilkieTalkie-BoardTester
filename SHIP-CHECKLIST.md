@@ -485,3 +485,9 @@ night mode ending; `battery_low not said, night mode` in both states; `restart` 
 on continues it without the hello. Open, needs eyes and ears: colours and the dimmest levels,
 the fade, the silent sleep on battery, and whether the speaker clicks at a restart (the amp's
 CTRL line is pulled high by the board while the ESP resets).
+
+First try by Mert on the desk unit through the admin page (same evening): the lamp works; after
+switching it off in the app the charge bar stayed dark, because "off" led into night mode.
+Changed: the app's off makes the toy a normal toy again at once (night mode only follows a lamp
+that ended by itself), and in lamp and night mode no event effect touches the LEDs any more
+(they used to blank the lamp for their duration). 1.3.23 rebuilt before it was published.

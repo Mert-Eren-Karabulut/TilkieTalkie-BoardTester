@@ -128,8 +128,15 @@ void LedController::setScene(Scene s, int param) {
     xSemaphoreGive(lock);
 }
 
+void LedController::setEffectsMuted(bool muted) {
+    if (lock) xSemaphoreTake(lock, portMAX_DELAY);
+    effectsMuted = muted;
+    if (muted) effect = FX_NONE;
+    if (lock) xSemaphoreGive(lock);
+}
+
 void LedController::flash(Effect fx, int param, uint32_t color) {
-    if (!lock) return;
+    if (!lock || effectsMuted) return; // night lamp / night mode: the LEDs are not for feedback
     xSemaphoreTake(lock, portMAX_DELAY);
     effect = fx;
     effectParam = param;
@@ -219,10 +226,6 @@ LampShape lampShape(uint8_t percent) {
     if (total >= 3 * 12.0f) return {3, total / 3.0f};
     return {1, max(3.0f, total)};
 }
-}
-
-uint8_t LedController::lampLevel(uint8_t percent) {
-    return (uint8_t)constrain((int)lroundf(lampShape(percent).level), 0, 255);
 }
 
 void LedController::showLamp(uint32_t hexColor, uint8_t percent) {
@@ -418,10 +421,7 @@ bool LedController::renderEffect(unsigned long now) {
     unsigned long t = now - effectStart;
     if (t >= effectDuration) return false;
     fillAll(CRGB::Black);
-    // Night mode: an effect is never brighter than the lamp (or than a faint glow in the dark).
-    const int cap = effectCap;
-    auto lim = [cap](int level) { return cap > 0 && level > cap ? cap : level; };
-    const int hi = lim(pct(80));
+    const int hi = pct(80);
 
     switch (effect) {
         case FX_ACK:
@@ -435,8 +435,8 @@ bool LedController::renderEffect(unsigned long now) {
             break;
         case FX_VOLUME: {
             int lit = (effectParam * NUM_LEDS + 99) / 100; // 1-5 LEDs
-            for (int i = 0; i < NUM_LEDS && i < lit; ++i) frame[i] = scaled(COLOR_WHITE, lim(pct(50)));
-            if (effectParam == 0) frame[0] = scaled(COLOR_RED, lim(pct(40)));
+            for (int i = 0; i < NUM_LEDS && i < lit; ++i) frame[i] = scaled(COLOR_WHITE, pct(50));
+            if (effectParam == 0) frame[0] = scaled(COLOR_RED, pct(40));
             break;
         }
         case FX_NEXT:
@@ -444,11 +444,11 @@ bool LedController::renderEffect(unsigned long now) {
             int step = (int)(t / (effectDuration / NUM_LEDS));
             if (step >= NUM_LEDS) step = NUM_LEDS - 1;
             int idx = effect == FX_NEXT ? step : NUM_LEDS - 1 - step;
-            frame[idx] = scaled(COLOR_WHITE, lim(pct(60)));
+            frame[idx] = scaled(COLOR_WHITE, pct(60));
             break;
         }
         case FX_BUTTON:
-            fillAll(scaled(COLOR_WHITE, lim(pct(20))));
+            fillAll(scaled(COLOR_WHITE, pct(20)));
             break;
         case FX_SUCCESS:
             if ((t / 150) % 2 == 0) fillAll(scaled(COLOR_GREEN, hi));
@@ -460,7 +460,7 @@ bool LedController::renderEffect(unsigned long now) {
             if ((t / 150) % 2 == 0) fillAll(scaled(COLOR_MAGENTA, hi));
             break;
         case FX_CUSTOM:
-            if ((t % 300) < 200) fillAll(scaled(effectColor, lim(maxBrightness)));
+            if ((t % 300) < 200) fillAll(scaled(effectColor, maxBrightness));
             break;
         default:
             return false;

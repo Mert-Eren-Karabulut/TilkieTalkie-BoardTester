@@ -562,7 +562,10 @@ void setup()
     else
     {
         gSystemPhase = PHASE_MONITOR;
-        ledController.pulseLed(SYSTEM_MONITOR_LED); // blue breathing = warming up / charging
+        if (!NightLamp::restoredAtBoot()) // a night that continues after a restart stays as it was
+        {
+            ledController.pulseLed(SYSTEM_MONITOR_LED); // blue breathing = warming up / charging
+        }
         ESP_LOGW(TAG, "Battery %.3fV: below the %.2fV instant-start — monitoring (full system once >=%.2fV holds for %lus).",
                  battery.hasTelemetry() ? battery.getBatteryVoltage() : 0.0f,
                  Policy::SYSTEM_START_IMMEDIATE_V, Policy::SYSTEM_START_V, Policy::SYSTEM_START_HOLD_MS / 1000UL);

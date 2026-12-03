@@ -1212,7 +1212,8 @@ void ReverbClient::executeCommand(const String &type, const String &value, bool 
     {
         // {"on":true,"color":"FFB46E","brightness":40,"minutes":30} switches the lamp on or
         // changes it (minutes left out: the running timer is kept); {"on":false} switches it
-        // off. The toy only counts minutes: the app works out the time (docs/NIGHT-LAMP.md).
+        // off and ends the night mode with it: a normal toy again, charge bar and voice
+        // included. The toy only counts minutes: the app works out the time (docs/NIGHT-LAMP.md).
         JsonDocument lamp(&psramJsonAllocator);
         if (!hasValue || deserializeJson(lamp, value) != DeserializationError::Ok || !lamp.is<JsonObject>())
         {
@@ -1220,7 +1221,7 @@ void ReverbClient::executeCommand(const String &type, const String &value, bool 
         }
         else if (!(lamp["on"] | true))
         {
-            NightLamp::off("command");
+            NightLamp::clear("the app");
         }
         else
         {
