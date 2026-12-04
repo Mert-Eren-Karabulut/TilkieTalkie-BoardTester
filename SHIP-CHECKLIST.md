@@ -521,9 +521,9 @@ Both environments build. **Not bench-tested**: the desk unit's serial adapter wa
 (no /dev/cu.usbmodem21201). To check before a release, bench build pointed at the bench portal
 (`scripts/bench/bench.sh up`, `endpoint set …`):
 1. `linkcheck` → log shows the hub check with `?wifi_setups=N`, no wipe.
-2. Ask a reset for the bench hub while the unit is restarting (`POST /api/hubs/{uuid}/reset`),
-   then raise `wifi_setups` on the unit side is not possible by hand, so test `data` through the
-   command: `datawipe` → cache gone, WiFi kept, portal event `device_unbind` "data wiped", restart.
+2. `datawipe` → cache gone, WiFi kept, portal event `device_unbind` "data wiped", restart.
+   (The portal turning an owed `full` into `data` needs a real second BLE provisioning, which
+   raises `wifi_setups`; the portal side of that rule is covered by HubOwnershipTest.)
 3. `owed set` + `linkcheck` → portal event `device_unbind` "customer reset, reported late", the
    bench user detached; `owed` shows 0 afterwards.
 4. Full reset (needs the phone to give the unit WiFi again): `POST …/reset` with the unit on →
