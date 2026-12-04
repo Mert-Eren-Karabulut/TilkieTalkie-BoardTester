@@ -602,6 +602,41 @@ void requestUnboundCleanup(bool rebound)
     gUnboundRequested = rebound ? 2 : 1;
 }
 
+static const char *gDataWipeRequestedBy = nullptr;
+static bool gForgetWifiRequested = false;
+
+void requestDataWipe(const char *why)
+{
+    gDataWipeRequestedBy = why ? why : "request";
+}
+
+void requestForgetWifi()
+{
+    gForgetWifiRequested = true;
+}
+
+// A reset the previous owner asked for is still owed, and the toy has a new owner's WiFi
+// (docs/PROTOCOL-V2.md §7): everything of the old family goes (stories, recordings, the uid
+// mappings, volume settings), the network and the device token stay. Told to the portal, then
+// a restart so nothing of the old cache is left in RAM. Loop task only; does not return.
+static void runDataWipe(const char *why)
+{
+    ESP_LOGW(TAG, "=== data wipe (%s): stories, recordings and settings go, WiFi stays ===", why ? why : "?");
+    NightLamp::clear("data wipe");
+    audioController.stop();
+    audioController.clearPlaylist();
+    fileManager.wipeCardCache("data wipe");
+    requestManager.forgetAllUidMappings();
+    config.deleteSetting("audio_volume");
+    config.deleteSetting("volume_ceiling");
+    config.deleteSetting("max_brightness");
+    config.storeInt("hub_bound", 0);
+    const bool told = requestManager.reportWiped("data", false);
+    ESP_LOGI(TAG, "data wipe: portal %s", told ? "told" : "not reached (it will ask again)");
+    delay(300);
+    ESP.restart();
+}
+
 // The toy left its account (the owner removed it in the app, or a new owner claimed it with
 // the pairing code). Personal recordings go, portal stories and WiFi stay (docs/PROTOCOL-V2.md
 // §7): the same family re-adding the toy keeps its stories and never re-pairs.
@@ -629,8 +664,12 @@ void runCustomerReset(bool all, const char *why, bool speak)
     audioController.clearPlaylist();
     // Unbind first, while the token still exists (skipped offline; the portal's unbind stays
     // possible from the app or the admin).
-    const bool unbound = requestManager.unbindBestEffort();
+    const bool unbound = requestManager.reportWiped("full", false);
     ESP_LOGI(TAG, "reset: portal unbind %s", unbound ? "done" : "skipped/failed");
+    // Not reached (no WiFi, the resale case): owed, and sent at the first contact, so the
+    // previous owner does not keep the toy in their account.
+    config.storeInt("unbind_owed", unbound ? 0 : 1);
+    config.storeInt("hub_bound", 0);
     config.clearJWTToken();
     requestManager.forgetToken();
     fileManager.wipeCardCache("reset");
@@ -1263,9 +1302,27 @@ void loop()
     {
         runUnboundCleanup(false);
     }
+    switch (requestManager.consumeOwedWipe())
+    {
+    case 1: gResetRequestedBy = "owed to the portal"; break;
+    case 2: gDataWipeRequestedBy = "owed to the portal"; break;
+    default: break;
+    }
     if (gResetRequestedBy)
     {
         runCustomerReset(false, gResetRequestedBy, true); // does not return
+    }
+    if (gDataWipeRequestedBy)
+    {
+        runDataWipe(gDataWipeRequestedBy); // does not return
+    }
+    if (gForgetWifiRequested)
+    {
+        gForgetWifiRequested = false;
+        ESP_LOGW(TAG, "forget-wifi command - forgetting the WiFi network");
+        NightLamp::clear("forget wifi");
+        prompts.sayBlocking(Prompt::WIFI_RESET_DONE, 6000);
+        wifiProv.reset(); // clears credentials and restarts into provisioning
     }
     TT_TIMED("netstart", serviceNetworkStart());
     TT_TIMED("nethealth", serviceNetworkHealth());

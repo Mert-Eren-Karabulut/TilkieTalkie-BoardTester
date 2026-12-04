@@ -721,6 +721,9 @@ void WiFiProvisioningManager::provEventHandler(void *arg, esp_event_base_t base,
                 break; // the manager's view; the synthetic failure right behind it is what the app gets
             }
             ESP_LOGI(TAG, "Provisioning: credentials accepted, connected, portal reachable");
+            // Counted for the portal's hub check (docs/PROTOCOL-V2.md §7): a toy that was set
+            // up again after a reset was asked for keeps this network.
+            ConfigManager::getInstance().storeInt("wifi_setups", ConfigManager::getInstance().getInt("wifi_setups", 0) + 1);
             // Auto-stop is off (see startProvisioning): give the app the same 30 s to read the result.
             self->provStopAt = (millis() + 30000UL) | 1UL;
             if (self->eventCb) self->eventCb(ProvEvent::CRED_SUCCESS);

@@ -61,7 +61,11 @@ implement. FW = firmware, P = portal. Everything here replaces earlier docs wher
   the previous owner is detached and notified later through the app. Without the code: 403.
   Admin binding (portal UI) needs no code. 5 wrong codes per hub per hour → 429.
 - Unbind (app or admin): detaches the user. The device keeps its own token; the device's
-  channel stays owner-only, so the old app loses it. Nothing else changes on the device.
+  channel stays owner-only, so the old app loses it. When nobody owns the toy any more the
+  portal clears its name and sends `unbound` (§7).
+- One routine on the portal decides all of this (`App\Services\Hubs\HubOwnership`): unbind,
+  pairing by another account, the reset asked in the app, the reset on the toy, the deletion
+  of an account, the return to the factory.
 - Not bound: the device works (plays any card, updates, reports); the app cannot command it.
   FW raises 110 NOT_LINKED (info, fruit **kivi**) when it is online and `GET /api/hubs/{uuid}`
   (new, device principal) answers `bound: false`; the prompt `not_linked` is spoken once per
@@ -132,11 +136,28 @@ States: IDLE, CHECKING, WAITING, PROMPTS, DOWNLOADING, APPLYING, REBOOTING, FAIL
 
 ## 7. Resets
 
-- **Customer reset** (buttons 1+4 held 10 s, or the app's `factory-reset` command): forget
-  WiFi, delete the device token, wipe the card cache (manifests, assets, queue), clear the
-  fault ring and volume settings, ask the portal to unbind (`POST /api/hubs/{uuid}/unbind`
-  with the device principal), restart into provisioning. The `factory` namespace (secret,
-  pop, serial, bring-up record) survives.
+- **Customer reset** (buttons 1+4 held 10 s, or the app's reset): forget WiFi, delete the
+  device token, wipe the card cache (manifests, assets, queue), clear the fault ring and volume
+  settings, tell the portal (`POST /api/hubs/{uuid}/unbind {"wiped":"full"}` with the device
+  principal: the portal detaches the owner), restart into provisioning. The `factory`
+  namespace (secret, pop, serial, bring-up record) survives.
+- **A reset the portal could not be told about** (no WiFi: the resale case). The toy keeps
+  `unbind_owed` in NVS and reports at its first contact, before the hub check:
+  `{"wiped":"full","late":true}`. The portal then detaches the previous owner, but not an
+  account that paired the toy with its code while the toy was away.
+- **A reset the toy has not run** (asked in the app while the toy was off, or the owning
+  account was deleted). The portal remembers it; the answer of the hub check
+  (`GET /api/hubs/{uuid}?wifi_setups=N`) carries `"wipe"`:
+  - `"full"`: the customer reset above.
+  - `"data"`: the card cache, the recordings, the uid mappings and the volume settings go; the
+    WiFi and the device token stay; the toy reports `{"wiped":"data"}` and restarts. The portal
+    answers `data` instead of `full` when `wifi_setups` (an NVS counter, +1 at every successful
+    BLE provisioning) is higher than it was when the reset was asked, or when another account
+    paired the toy meanwhile: the network on the toy is then the new owner's. The command
+    `wipe-data` asks for the same at once.
+  The hub check runs two seconds after the token is valid at boot and every 24 h.
+- **Forget WiFi from the app**: the command `forget-wifi` does what releasing buttons 1+4
+  after 5 s does.
 - **Service reset** (`ft reset` over USB): everything the customer reset does plus bring-up
   re-run; the `factory` namespace survives unless `ft reset --all`.
 - **Unbound** (the owner removed the toy in the app, an admin unbound the last account, or

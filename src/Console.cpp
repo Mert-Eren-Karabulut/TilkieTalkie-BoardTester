@@ -905,6 +905,23 @@ static void dispatch(String command)
         Faults::printStatus();
     }
 #ifdef TT_BENCH
+    // linkcheck - the hub check now (bound, owed wipe) instead of once a day
+    else if (command == "linkcheck")
+    {
+        RequestManager::getInstance().requestLinkCheck();
+        ESP_LOGI(TAG, "hub check requested (wifi_setups=%d, unbind_owed=%d)", config.getInt("wifi_setups", 0), config.getInt("unbind_owed", 0));
+    }
+    // owed [set|clear] - the "reset not yet reported to the portal" mark (set: as after a reset without WiFi)
+    else if (command == "owed" || command == "owed set" || command == "owed clear")
+    {
+        if (command != "owed") config.storeInt("unbind_owed", command.endsWith("set") ? 1 : 0);
+        ESP_LOGI(TAG, "unbind_owed=%d wifi_setups=%d hub_bound=%d", config.getInt("unbind_owed", 0), config.getInt("wifi_setups", 0), config.getInt("hub_bound", 0));
+    }
+    // datawipe - what the portal's wipe-data does: stories, recordings, settings go; WiFi stays
+    else if (command == "datawipe")
+    {
+        requestDataWipe("console");
+    }
     // unbound [rebound] - what the toy does when the portal says it left its account
     else if (command == "unbound" || command == "unbound rebound")
     {

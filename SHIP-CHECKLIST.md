@@ -498,3 +498,34 @@ Published by Claude at Mert's request: release id 33, stable, rollout 100 %, not
 (the station's and the web flasher's image; flash manifest 1.3.23). The desk unit was flashed
 over USB with the published app image (it had the bench build of the same source, so the
 portal never offered it the release): 1.3.23, online, lamp state normal.
+
+## Ownership and resets the portal remembers (2026-12-04, towards 1.3.24, NOT released)
+From the app team's release guide (02.12.2026): a factory reset asked in the app must not be
+shown as done before the toy wiped itself, a deleted account must leave no data on the toy, and
+a sold toy must not stay in the seller's account.
+
+Portal (develop 061377f, `App\Services\Hubs\HubOwnership`): a reset asked in the app or owed
+after an account deletion is remembered until the toy confirms it; the hub check answers
+`wipe: full|data`.
+
+Firmware (this commit, version still 1.3.23 in sdkconfig):
+- customer reset reports `{"wiped":"full"}`; when the portal is not reached, `unbind_owed` is
+  kept in NVS and reported late at the first contact, before the hub check;
+- hub check sends `wifi_setups` (counted at every successful BLE provisioning) and runs what
+  `wipe` says: `full` = customer reset, `data` = cache, recordings, uid mappings and volume
+  settings, WiFi and token kept, then a restart;
+- commands `wipe-data` and `forget-wifi`; `files.wifi_ssid` in the status report;
+- bench console: `linkcheck`, `owed [set|clear]`, `datawipe`.
+
+Both environments build. **Not bench-tested**: the desk unit's serial adapter was not connected
+(no /dev/cu.usbmodem21201). To check before a release, bench build pointed at the bench portal
+(`scripts/bench/bench.sh up`, `endpoint set …`):
+1. `linkcheck` → log shows the hub check with `?wifi_setups=N`, no wipe.
+2. Ask a reset for the bench hub while the unit is restarting (`POST /api/hubs/{uuid}/reset`),
+   then raise `wifi_setups` on the unit side is not possible by hand, so test `data` through the
+   command: `datawipe` → cache gone, WiFi kept, portal event `device_unbind` "data wiped", restart.
+3. `owed set` + `linkcheck` → portal event `device_unbind` "customer reset, reported late", the
+   bench user detached; `owed` shows 0 afterwards.
+4. Full reset (needs the phone to give the unit WiFi again): `POST …/reset` with the unit on →
+   it resets within seconds, `GET …/reset` answers `done`.
+5. `forget-wifi` from the admin command box → the "forgot the network" sentence, pairing mode.

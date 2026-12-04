@@ -127,8 +127,15 @@ public:
     // {"bound": bool}; checked once the token is valid at boot and every 24 h.
     enum class LinkState : uint8_t { UNKNOWN, LINKED, NOT_LINKED };
     LinkState linkState() const { return linkStateValue; }
-    // Customer reset: POST /hubs/{uuid}/unbind with the device token, 3 s, skipped offline.
-    bool unbindBestEffort();
+    // "I wiped myself" (PROTOCOL-V2 §7): POST /hubs/{uuid}/unbind {"wiped": scope, "late": bool}
+    // with the device token, 3 s, skipped offline. scope "full" (customer reset: the portal
+    // detaches the owner) or "data" (stories, recordings and settings only). late: the reset
+    // happened earlier without WiFi and is reported now.
+    bool reportWiped(const char *scope, bool late);
+    // What the portal's hub check said the toy still owes: 0 nothing, 1 full reset, 2 data only
+    // (a reset asked in the app or an account deletion while the toy was away). Cleared by the read.
+    int consumeOwedWipe() { const int w = owedWipe; owedWipe = 0; return w; }
+    void requestLinkCheck() { nextLinkCheckAt = millis() | 1UL; } // bench console: ask the portal now
     // A radio reset must not pull the WiFi driver from under an HTTPS exchange (lwIP freed a packet
     // through a dangling pointer, core 0 panic 2026-10-30): the caller holds the HTTP lock meanwhile.
     bool lockHttp(uint32_t timeoutMs);
@@ -242,6 +249,7 @@ private:
     volatile int8_t pendingBound = -1;             // set by a validation on any task, applied on the loop (-1 none)
     volatile LinkState linkStateValue = LinkState::UNKNOWN;
     bool unbindCleanupPending = false;
+    int owedWipe = 0;
 
     // NVS storage for UID to Figure ID mappings
     static const char* NVS_NAMESPACE;

@@ -939,7 +939,7 @@ void RequestManager::forgetToken()
     linkStateValue = LinkState::UNKNOWN;
 }
 
-bool RequestManager::unbindBestEffort()
+bool RequestManager::reportWiped(const char *scope, bool late)
 {
     LockGuard guard(httpLock);
     String token = authToken.length() > 0 ? authToken : ConfigManager::getInstance().getJWTToken();
@@ -958,9 +958,11 @@ bool RequestManager::unbindBestEffort()
     http.addHeader("User-Agent", "TilkieTalkie/1.0");
     http.addHeader("Authorization", "Bearer " + token);
     if (esp_task_wdt_status(NULL) == ESP_OK) esp_task_wdt_reset();
-    const int code = http.POST(String("{}"));
+    char body[48];
+    snprintf(body, sizeof(body), "{\"wiped\":\"%s\",\"late\":%s}", scope, late ? "true" : "false");
+    const int code = http.POST(String(body));
     http.end();
-    ESP_LOGI(TAG, "unbind -> %d", code);
+    ESP_LOGI(TAG, "wiped (%s%s) reported -> %d", scope, late ? ", late" : "", code);
     return code >= 200 && code < 300;
 }
 
@@ -1006,6 +1008,16 @@ void RequestManager::applyBound(JsonVariantConst doc)
     JsonVariantConst b = doc["bound"];
     if (!b.is<bool>()) b = doc["data"]["bound"];
     const bool bound = b.is<bool>() ? b.as<bool>() : true;
+    // A reset the toy still owes (asked in the app, or its account was deleted, while it was
+    // away): "full" = the customer reset, "data" = everything but the WiFi. Run from the loop.
+    const char *wipe = doc["wipe"] | "";
+    if (!strcmp(wipe, "full")) {
+        ESP_LOGW(TAG, "the portal says a reset is owed");
+        owedWipe = 1;
+    } else if (!strcmp(wipe, "data")) {
+        ESP_LOGW(TAG, "the portal says a data wipe is owed (the WiFi stays)");
+        owedWipe = 2;
+    }
     if (!bound) {
         // One event when it is first seen and then once a day (the legacy path re-learns it on
         // every token retry, every 15 min). The speaker hands it to UxScenes, which says the
@@ -1043,7 +1055,20 @@ void RequestManager::serviceLinkCheck()
     if (!begun || !nextLinkCheckAt || (long)(now - nextLinkCheckAt) < 0 || authToken.isEmpty() || !isNetworkReady()) {
         return;
     }
-    const String endpoint = hubPath();
+    ConfigManager &config = ConfigManager::getInstance();
+    // A reset by the buttons that could not reach the portal is reported first: until then the
+    // portal still lists the previous owner, and its answer below would be about them.
+    if (config.getInt("unbind_owed", 0) == 1) {
+        if (reportWiped("full", true)) {
+            config.storeInt("unbind_owed", 0);
+        } else {
+            nextLinkCheckAt = now + 5UL * 60UL * 1000UL;
+            return;
+        }
+    }
+    // wifi_setups: how often the toy was given a network; the portal tells a toy that was set
+    // up again since a reset was asked to keep that network.
+    const String endpoint = hubPath() + "?wifi_setups=" + String(config.getInt("wifi_setups", 0));
     if (isRequestPending(endpoint)) {
         return;
     }

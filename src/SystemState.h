@@ -93,4 +93,9 @@ String getDeviceEfuseMacHex();
 void runCustomerReset(bool all, const char *why, bool speak);
 // From a callback that must not block (the Reverb `factory-reset` command): runs from the loop.
 void requestCustomerReset(const char *why);
+// The portal's `wipe-data` command or hub check: stories, recordings and settings go, the WiFi
+// and the token stay; reported to the portal, then a restart. Run from the loop.
+void requestDataWipe(const char *why);
+// The app's `forget-wifi` command: what releasing buttons 1+4 after 5 s does. Run from the loop.
+void requestForgetWifi();
 void requestUnboundCleanup(bool rebound); // ReverbClient "unbound" command (value "rebound" = another account took over)

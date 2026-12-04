@@ -23,6 +23,8 @@
 #include <esp_log.h>
 
 void requestCustomerReset(const char *why); // main.cpp (SystemState.h): the customer reset, run from the loop
+void requestDataWipe(const char *why);       // main.cpp: stories, recordings, settings go; WiFi stays
+void requestForgetWifi();                    // main.cpp: forget the network, restart into pairing
 void requestUnboundCleanup(bool rebound);    // main.cpp: the toy left its account (custom tracks go)
 
 static const char *TAG = "reverb";
@@ -649,6 +651,7 @@ void ReverbClient::sendDeviceReport(bool force)
     downloadName = jsonEscape(downloadName.substring(downloadName.lastIndexOf('/') + 1));
     uint32_t sdFreeSpace = fileManager.getSDCardFreeMB(); // reported as MB
     int wifiRSSI = WiFi.RSSI();
+    const String wifiSsid = jsonEscape(WiFi.SSID()); // the app's settings screen shows the network
     int audioState = audio.getState();
     bool isPogoActive = nfc.isPogoSwitchActive();
     bool isCardPresent = nfc.isCardPresent();
@@ -746,6 +749,7 @@ void ReverbClient::sendDeviceReport(bool force)
                            "\"status\":\"%s\","
                            "\"sd_remaining\":%u,"
                            "\"wifi_rssi\":%d,"
+                           "\"wifi_ssid\":\"%s\","
                            "\"pending\":%d,"
                            "\"downloading\":\"%s\","
                            "\"progress\":%d"
@@ -784,6 +788,7 @@ void ReverbClient::sendDeviceReport(bool force)
                            isFileSyncing ? "syncing" : "in_sync",
                            sdFreeSpace,
                            wifiRSSI,
+                           wifiSsid.c_str(),
                            pendingDownloads,
                            downloadName.c_str(),
                            downloadProgress,
@@ -1256,6 +1261,18 @@ void ReverbClient::executeCommand(const String &type, const String &value, bool 
         // account claimed it with the pairing code (value "rebound"). Run from the loop task.
         ESP_LOGW(TAG, "unbound command (%s)", hasValue ? value.c_str() : "unbound");
         requestUnboundCleanup(hasValue && value == "rebound");
+    }
+    else if (lowerType == "wipe-data")
+    {
+        // The portal: the previous owner's reset is still owed and another account has the toy.
+        ESP_LOGW(TAG, "wipe-data command");
+        requestDataWipe("command");
+    }
+    else if (lowerType == "forget-wifi")
+    {
+        // The app's "change the WiFi network": back into pairing; stories and account stay.
+        ESP_LOGW(TAG, "forget-wifi command");
+        requestForgetWifi();
     }
     else if (lowerType == "factory-reset")
     {
