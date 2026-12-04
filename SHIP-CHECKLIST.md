@@ -499,7 +499,7 @@ Published by Claude at Mert's request: release id 33, stable, rollout 100 %, not
 over USB with the published app image (it had the bench build of the same source, so the
 portal never offered it the release): 1.3.23, online, lamp state normal.
 
-## Ownership and resets the portal remembers (2026-12-04, towards 1.3.24, NOT released)
+## Ownership and resets the portal remembers (2026-12-04, 1.3.24 built, NOT published)
 From the app team's release guide (02.12.2026): a factory reset asked in the app must not be
 shown as done before the toy wiped itself, a deleted account must leave no data on the toy, and
 a sold toy must not stay in the seller's account.
@@ -508,7 +508,7 @@ Portal (develop 061377f, `App\Services\Hubs\HubOwnership`): a reset asked in the
 after an account deletion is remembered until the toy confirms it; the hub check answers
 `wipe: full|data`.
 
-Firmware (this commit, version still 1.3.23 in sdkconfig):
+Firmware (61aa9a3, cbc4112):
 - customer reset reports `{"wiped":"full"}`; when the portal is not reached, `unbind_owed` is
   kept in NVS and reported late at the first contact, before the hub check;
 - hub check sends `wifi_setups` (counted at every successful BLE provisioning) and runs what
@@ -548,3 +548,9 @@ before a restart takes the same care. Fixed build, same sequence, two radio rese
 request answered, no crash; `forget-wifi` and the resets still work.
 In the field this was a restart (with the hello) a few seconds after the toy's own radio reset,
 i.e. only after 10 minutes without the portal or after repeated reconnect failures.
+
+1.3.24 built 2026-12-04 from cbc4112 (`tools/release.sh 1.3.24`, `tools/usb-image.sh 1.3.24`):
+app sha 5f230635…, USB sha da829cae…, pack unchanged (faefcbd12031). The desk unit runs the
+release image (flashed over USB, production, bound, 0 active faults). Not published: the
+portal still offers 1.3.23. Until a toy has 1.3.24, a reset asked while it is offline is not
+picked up later (the portal keeps it "pending"), and the radio-reset crash above remains.
