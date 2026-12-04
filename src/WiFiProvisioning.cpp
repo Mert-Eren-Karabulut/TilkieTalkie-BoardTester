@@ -1,4 +1,5 @@
 #include "WiFiProvisioning.h"
+#include "FileManager.h"
 #include "RequestManager.h"
 #include "ReverbClient.h"
 #include "Faults.h"
@@ -451,10 +452,16 @@ void WiFiProvisioningManager::reset() {
     ESP_LOGI(TAG, "Clearing ConfigManager WiFi data...");
     config.clearWiFiCredentials();
 
-    // Disconnect WiFi
-    ESP_LOGI(TAG, "Disconnecting WiFi...");
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_OFF);
+    // Radio off for the two seconds before the restart - only with every socket closed first
+    // (closeSocketsForRadioOff). The credentials are gone either way.
+    if (closeSocketsForRadioOff(10000)) {
+        ESP_LOGI(TAG, "Disconnecting WiFi...");
+        WiFi.disconnect(true);
+        WiFi.mode(WIFI_OFF);
+        releaseSocketsAfterRadioOff();
+    } else {
+        esp_wifi_disconnect();
+    }
 
     ESP_LOGI(TAG, "All WiFi data cleared. Device will restart.");
     ESP_LOGI(TAG, "After restart, BLE will be auto-enabled for new provisioning.");
@@ -594,29 +601,51 @@ void WiFiProvisioningManager::attemptReconnect(bool countFailure) {
     beginStored();
 }
 
+bool WiFiProvisioningManager::closeSocketsForRadioOff(uint32_t httpWaitMs) {
+    // A story transfer in flight hands its packets to the AsyncTCP task; there is no clean way
+    // to stop it from here, and a transfer that moves says the link works.
+    if (FileManager::getInstance().hasActiveDownload()) {
+        ESP_LOGW(TAG, "a download is running - the WiFi interface stays");
+        return false;
+    }
+    // The WebSocket task between iterations, the HTTP worker between requests (they time out in 8 s).
+    ReverbClient &reverb = ReverbClient::getInstance();
+    if (!reverb.pauseSocket(3000)) {
+        ESP_LOGW(TAG, "WebSocket task still busy - the WiFi interface stays");
+        return false;
+    }
+    if (!RequestManager::getInstance().lockHttp(httpWaitMs)) {
+        reverb.resumeSocket();
+        ESP_LOGW(TAG, "HTTP worker still busy - the WiFi interface stays");
+        return false;
+    }
+    reverb.disconnect();
+    RequestManager::getInstance().closeConnection();
+    return true;
+}
+
+void WiFiProvisioningManager::releaseSocketsAfterRadioOff() {
+    RequestManager::getInstance().unlockHttp();
+    ReverbClient::getInstance().resumeSocket();
+}
+
 bool WiFiProvisioningManager::resetRadio(const char *why) {
     if (OtaManager::getInstance().inProgress()) {
         // Turning the radio off would cut the image download (or the prompt pack) mid-way.
         ESP_LOGW(TAG, "radio reset (%s) refused - firmware update in progress", why);
         return false;
     }
+    if (!closeSocketsForRadioOff(12000)) {
+        ESP_LOGW(TAG, "radio reset (%s) postponed", why);
+        return false;
+    }
     ESP_LOGW(TAG, "radio reset (%s)", why);
     Faults::raise(Fault::WIFI_RADIO_RESET, why);
-    // Nobody may be inside a socket read while the driver goes away: the WebSocket task between
-    // iterations, the HTTP worker between requests (its requests time out in 8 s).
-    ReverbClient &reverb = ReverbClient::getInstance();
-    const bool socketHeld = reverb.pauseSocket(3000);
-    const bool httpHeld = RequestManager::getInstance().lockHttp(12000);
-    if (!socketHeld || !httpHeld) {
-        ESP_LOGW(TAG, "radio reset: %s still busy, going ahead anyway", socketHeld ? "HTTP worker" : "WebSocket task");
-    }
-    if (socketHeld) reverb.disconnect();
     WiFi.disconnect(true, false); // radio off, credentials kept
     WiFi.mode(WIFI_OFF);
     delay(200);
     WiFi.mode(WIFI_STA);
-    if (httpHeld) RequestManager::getInstance().unlockHttp();
-    if (socketHeld) reverb.resumeSocket();
+    releaseSocketsAfterRadioOff();
     const String ssid = config.getWiFiSSID();
     const String pass = config.getWiFiPassword();
     if (ssid.length() > 0) {

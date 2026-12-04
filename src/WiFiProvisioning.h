@@ -53,6 +53,15 @@ public:
     // plain reconnects fail, or when the link is up but nothing gets through. Refused (false)
     // while a firmware update is in progress.
     bool resetRadio(const char *why);
+    // WiFi.mode(WIFI_OFF) destroys the WiFi interface object (esp_netif). A socket that still
+    // holds a received packet frees it later through that object: a jump into freed memory
+    // (core dump 2026-12-04: the request task crashed in esp_pbuf_free on its kept-alive portal
+    // connection, typically nginx's TLS goodbye after 65 idle seconds). So before the interface
+    // goes: the WebSocket and the portal connection are closed, with their owners held. False
+    // when an owner stayed busy - the interface must then stay. Call releaseSocketsAfterRadioOff()
+    // after a true.
+    bool closeSocketsForRadioOff(uint32_t httpWaitMs);
+    void releaseSocketsAfterRadioOff();
     void setIdleCheck(std::function<bool()> fn) { idleCheck = fn; }
 
     // Portal reachability (docs/PROTOCOL-V2.md §6). After every connection the toy fetches

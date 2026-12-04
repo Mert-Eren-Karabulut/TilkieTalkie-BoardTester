@@ -307,6 +307,9 @@ static void printHelp()
     ESP_LOGI(TAG, "  sleeptest <min> [railon] [nfcawake] [hold] - sleep current via the gauge (battery only)");
     ESP_LOGI(TAG, "  chargemon [s]     - one charger/gauge line per second");
     ESP_LOGI(TAG, "  pdvolt <5|9|12|15|20> - request another USB-PD voltage");
+    ESP_LOGI(TAG, "  linkcheck / owed [set|clear] / datawipe - hub check now / unreported-reset mark / data wipe");
+    ESP_LOGI(TAG, "  radioreset        - the radio restart of the reconnect logic, now");
+    ESP_LOGI(TAG, "  wifikeep / wifiback [new] - remember the network / give it back after a reset (new: counts as a setup)");
     ESP_LOGI(TAG, "  crash             - panic on purpose (crash-loop guard tests)");
 #else
     ESP_LOGI(TAG, "(bench commands are compiled only in env:bench, -DTT_BENCH)");
@@ -921,6 +924,58 @@ static void dispatch(String command)
     else if (command == "datawipe")
     {
         requestDataWipe("console");
+    }
+    // radioreset - the full radio restart the toy does by itself when reconnects keep failing
+    else if (command == "radioreset")
+    {
+        const bool done = wifiProv.resetRadio("console");
+        ESP_LOGI(TAG, "radio reset %s", done ? "done" : "postponed or refused");
+    }
+    // wifikeep - remember the network the unit is on, for wifiback (NVS; the password is never printed)
+    else if (command == "wifikeep")
+    {
+        wifi_config_t cfg = {};
+        if (esp_wifi_get_config(WIFI_IF_STA, &cfg) == ESP_OK && cfg.sta.ssid[0])
+        {
+            char ssid[33] = {0};
+            char pass[65] = {0};
+            memcpy(ssid, cfg.sta.ssid, 32);
+            memcpy(pass, cfg.sta.password, 64);
+            config.storeString("bk_ssid", ssid);
+            config.storeString("bk_pass", pass);
+            ESP_LOGI(TAG, "network '%s' kept for wifiback", ssid);
+        }
+        else
+        {
+            ESP_LOGW(TAG, "no stored network to keep");
+        }
+    }
+    // wifiback [new] - after a reset: the kept network again, in place of the phone. "new" counts
+    // it as a WiFi setup (wifi_setups + 1), as the phone's provisioning does.
+    else if (command == "wifiback" || command == "wifiback new")
+    {
+        const String ssid = config.getString("bk_ssid", "");
+        const String pass = config.getString("bk_pass", "");
+        if (ssid.isEmpty())
+        {
+            ESP_LOGW(TAG, "nothing kept - run wifikeep while the unit is on its network");
+        }
+        else
+        {
+            wifi_config_t cfg = {};
+            memcpy(cfg.sta.ssid, ssid.c_str(), min((size_t)ssid.length(), sizeof(cfg.sta.ssid)));
+            memcpy(cfg.sta.password, pass.c_str(), min((size_t)pass.length(), sizeof(cfg.sta.password)));
+            esp_wifi_set_storage(WIFI_STORAGE_FLASH);
+            const esp_err_t r = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+            config.setWiFiCredentials(ssid, pass);
+            if (command.endsWith("new"))
+            {
+                config.storeInt("wifi_setups", config.getInt("wifi_setups", 0) + 1);
+            }
+            ESP_LOGW(TAG, "network '%s' given back (%s), wifi_setups=%d - restarting", ssid.c_str(), esp_err_to_name(r), config.getInt("wifi_setups", 0));
+            delay(500);
+            ESP.restart();
+        }
     }
     // unbound [rebound] - what the toy does when the portal says it left its account
     else if (command == "unbound" || command == "unbound rebound")

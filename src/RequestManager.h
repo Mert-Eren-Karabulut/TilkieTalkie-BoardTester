@@ -140,6 +140,9 @@ public:
     // through a dangling pointer, core 0 panic 2026-10-30): the caller holds the HTTP lock meanwhile.
     bool lockHttp(uint32_t timeoutMs);
     void unlockHttp();
+    // Closes the kept-alive portal connection (the caller holds lockHttp). Must happen before the
+    // WiFi interface is destroyed: see WiFiProvisioningManager::closeSocketsForRadioOff().
+    void closeConnection();
     void forgetToken();                      // RAM copy (the caller clears NVS)
 
     void getCheckFigureTracks(const String &uid); // Method to fetch figure tracks

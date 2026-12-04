@@ -257,6 +257,13 @@ void RequestManager::unlockHttp()
     if (httpLock) xSemaphoreGiveRecursive(httpLock);
 }
 
+void RequestManager::closeConnection()
+{
+    http.end();          // reads what is left of the last answer; keeps the connection for reuse
+    plainClient.stop();  // so close the socket itself: lwIP drops the packets it still holds
+    secureClient.stop();
+}
+
 int RequestManager::performHttp(const String& endpoint, const String& method, const String* payload, String& body, String& error,
                                 const String& ifNoneMatch, int* retryAfterS)
 {

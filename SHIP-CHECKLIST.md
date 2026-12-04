@@ -515,17 +515,36 @@ Firmware (this commit, version still 1.3.23 in sdkconfig):
   `wipe` says: `full` = customer reset, `data` = cache, recordings, uid mappings and volume
   settings, WiFi and token kept, then a restart;
 - commands `wipe-data` and `forget-wifi`; `files.wifi_ssid` in the status report;
-- bench console: `linkcheck`, `owed [set|clear]`, `datawipe`.
+- bench console: `linkcheck`, `owed [set|clear]`, `datawipe`, `wifikeep`, `wifiback [new]`
+  (the kept network again after a reset, in place of the phone; `new` raises `wifi_setups`),
+  `radioreset`.
 
-Both environments build. **Not bench-tested**: the desk unit's serial adapter was not connected
-(no /dev/cu.usbmodem21201). To check before a release, bench build pointed at the bench portal
-(`scripts/bench/bench.sh up`, `endpoint set …`):
-1. `linkcheck` → log shows the hub check with `?wifi_setups=N`, no wipe.
-2. `datawipe` → cache gone, WiFi kept, portal event `device_unbind` "data wiped", restart.
-   (The portal turning an owed `full` into `data` needs a real second BLE provisioning, which
-   raises `wifi_setups`; the portal side of that rule is covered by HubOwnershipTest.)
-3. `owed set` + `linkcheck` → portal event `device_unbind` "customer reset, reported late", the
-   bench user detached; `owed` shows 0 afterwards.
-4. Full reset (needs the phone to give the unit WiFi again): `POST …/reset` with the unit on →
-   it resets within seconds, `GET …/reset` answers `done`.
-5. `forget-wifi` from the admin command box → the "forgot the network" sentence, pairing mode.
+Bench-tested on the desk unit 2026-12-04 (bench build, bench portal; the portal's reset
+endpoints need a Firebase sign-in, so the request went through `POST …/command` with
+`factory-reset`, the same routine):
+1. `linkcheck` → `GET /hubs/{uuid}?wifi_setups=0`, no wipe. ✔
+2. `datawipe` → cache and uid mappings gone, WiFi and token kept, event "data wiped, nobody
+   detached", restart. ✔ The same over the socket (`wipe-data`). ✔
+3. `owed set` + `linkcheck` → "customer reset, reported late, 1 user(s) detached", the toy
+   drops the recordings, `unbind_owed` back to 0. ✔
+4. Reset asked with the unit online → wiped within a second, state `done`, pairing mode. ✔
+   Asked while the unit was restarting → state `pending`, the boot hub check answers `full`,
+   the unit resets, state `done`. ✔ The same after `wifiback new` (`wifi_setups` 2 > 1) → the
+   portal answers `data`, WiFi kept, "data wiped, 1 user(s) detached". ✔
+5. `forget-wifi` over the socket → the sentence, pairing mode; `wifiback` brings it back. ✔
+Against production (deployed 061377f) the hub check with `wifi_setups` works too.
+Not tested: a reset from the buttons with the WiFi really gone, and the phone's own provisioning
+raising `wifi_setups` (the counter line is one `storeInt`; the console stood in for the phone).
+
+### Crash after a radio reset (found and fixed 2026-12-04, in 1.3.23 and older)
+The desk unit carried a core dump: the request worker in `esp_pbuf_free`, jumping into text.
+Cause: `WiFi.mode(WIFI_OFF)` in `resetRadio()` destroys the WiFi interface object while the
+kept-alive portal connection still holds nginx's TLS goodbye packet; the next request frees it
+through freed memory (docs/RUNTIME.md "Radio reset"; the 2026-10-30 fix only kept tasks out of
+a socket read). Reproduced on the old code at the first try against production: request, 90 s
+idle, `radioreset` → panic 5 s later, same stack. Fixed: sockets are closed before the
+interface goes (`closeSocketsForRadioOff`), postponed while a download runs; the WiFi reset
+before a restart takes the same care. Fixed build, same sequence, two radio resets: every
+request answered, no crash; `forget-wifi` and the resets still work.
+In the field this was a restart (with the hello) a few seconds after the toy's own radio reset,
+i.e. only after 10 minutes without the portal or after repeated reconnect failures.

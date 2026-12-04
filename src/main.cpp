@@ -1059,7 +1059,10 @@ static void serviceNetworkHealth()
     {
         lastReset = now;
         ESP_LOGW(TAG, "NET: no WebSocket for %lu s (last connected at %lu s, now %lu s)", (now - ref) / 1000, last / 1000, now / 1000);
-        wifiProv.resetRadio("link up but the portal has been unreachable for 10 min");
+        if (!wifiProv.resetRadio("link up but the portal has been unreachable for 10 min"))
+        {
+            lastReset = now - 9UL * 60UL * 1000UL; // postponed (something was busy): again in a minute
+        }
     }
 }
 

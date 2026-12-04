@@ -64,12 +64,22 @@ NVS write in a per-pass path, no `portMAX_DELAY` on a mutex another task holds a
 it must wait, give it a task and a queue.
 
 ## Radio reset
-`WiFiProvisioningManager::resetRadio()` turns the WiFi driver off and on. It must never run
-while a task is inside a socket read: the request worker crashed in `pbuf_free` through a
-dangling pointer when the driver was deinitialised under its HTTPS exchange (core dump,
-2026-10-30). The reset therefore first pauses the WebSocket task (`ReverbClient::pauseSocket`,
-3 s) and takes the request manager's HTTP lock (`lockHttp`, 12 s: a request times out in 8 s),
-disconnects the socket, and only then touches the driver. The health check in main.cpp never
-resets while the socket is connected. To read a crash: `esptool read_flash 0xfe0000 0x9000
+`WiFiProvisioningManager::resetRadio()` turns the WiFi driver off and on, and
+`WiFi.mode(WIFI_OFF)` destroys the WiFi interface object (esp_netif) with it. lwIP frees a
+received packet through the interface it came in on, so a socket that still holds a packet at
+that moment frees it later through freed memory: the request worker crashed twice in
+`pbuf_free` / `esp_pbuf_free` this way (core dumps 2026-10-30 and 2026-12-04). The usual
+packet is nginx's TLS goodbye, sent 65 s after the last request on the kept-alive portal
+connection and read only at the next request. Being outside a socket read is therefore not
+enough: before the interface goes, `closeSocketsForRadioOff()` holds the WebSocket task
+(`ReverbClient::pauseSocket`, 3 s) and the HTTP lock (`lockHttp`, 12 s: a request times out in
+8 s), disconnects the WebSocket and closes the portal connection
+(`RequestManager::closeConnection`). When an owner stays busy or a story download is in flight
+(AsyncTCP hands its packets to its own task), the interface stays: the radio reset is
+postponed (the portal health check tries again a minute later), and the WiFi reset before a
+restart only disconnects. Anything new that keeps a socket open across requests must be closed
+there too. The health check in main.cpp never resets while the socket is connected. Bench:
+`radioreset` on the console; against production, wait 70 s after a request first.
+To read a crash: `esptool read_flash 0xfe0000 0x9000
 core.bin`, then `espcoredump.py --chip esp32s3 info_corefile -t raw -c core.bin
 .pio/build/<env>/firmware.elf` with `tool-xtensa-esp-elf-gdb/bin` on the PATH.
