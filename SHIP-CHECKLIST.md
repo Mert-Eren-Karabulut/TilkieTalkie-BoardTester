@@ -499,7 +499,7 @@ Published by Claude at Mert's request: release id 33, stable, rollout 100 %, not
 over USB with the published app image (it had the bench build of the same source, so the
 portal never offered it the release): 1.3.23, online, lamp state normal.
 
-## Ownership and resets the portal remembers (2026-12-04, 1.3.24 built, NOT published)
+## Ownership and resets the portal remembers (2026-12-04, 1.3.24 on stable, mandatory)
 From the app team's release guide (02.12.2026): a factory reset asked in the app must not be
 shown as done before the toy wiped itself, a deleted account must leave no data on the toy, and
 a sold toy must not stay in the seller's account.
@@ -551,6 +551,8 @@ i.e. only after 10 minutes without the portal or after repeated reconnect failur
 
 1.3.24 built 2026-12-04 from cbc4112 (`tools/release.sh 1.3.24`, `tools/usb-image.sh 1.3.24`):
 app sha 5f230635…, USB sha da829cae…, pack unchanged (faefcbd12031). The desk unit runs the
-release image (flashed over USB, production, bound, 0 active faults). Not published: the
-portal still offers 1.3.23. Until a toy has 1.3.24, a reset asked while it is offline is not
-picked up later (the portal keeps it "pending"), and the radio-reset crash above remains.
+release image (flashed over USB, production, bound, 0 active faults).
+Published by Claude on Mert's choice ("Stable, mandatory"): release id 34, stable, mandatory,
+rollout 100 %, pack #3 unchanged, 3 hubs nudged; the USB image is on the portal's flash page
+(manifest 1.3.24 on develop 2af7b20; Mert pushes develop → main). Until a toy has 1.3.24, a
+reset asked while it is offline stays "pending" on the portal.
